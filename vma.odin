@@ -750,7 +750,7 @@ AllocatorCreateInfo :: struct {
 	// memory capacity is exceeded. It may return success and just silently
 	// migrate some device memory blocks to system RAM. This driver behavior can
 	// also be controlled using `VK_AMD_memory_overallocation_behavior` extension.
-	pHeapSizeLimit:                 ^vk.DeviceSize,
+	pHeapSizeLimit:                 [^]vk.DeviceSize,
 	// Pointers to Vulkan functions. Can be nil.
 	pVulkanFunctions:               ^VulkanFunctions,
 	// Handle to Vulkan instance object.
