@@ -2430,6 +2430,12 @@ foreign vmalib {
 }
 
 // Bind Vulkan procedures to VMA.
+//
+// VMA uses the core entry points for the `*KHR` members on Vulkan >= 1.1 and
+// Vulkan >= 1.3 (see `VmaAllocatorCreateInfo::vulkanApiVersion`). The `*KHR`
+// aliases are only valid when the corresponding extension is enabled, but
+// `vendor:vulkan` resolves them to non-nil loader trampolines even when it
+// isn't, so they must not be preferred over the core entry points.
 create_vulkan_functions :: proc() -> (functions: VulkanFunctions) {
     functions = {
         GetInstanceProcAddr                   = vk.GetInstanceProcAddr,
@@ -2451,41 +2457,42 @@ create_vulkan_functions :: proc() -> (functions: VulkanFunctions) {
         CreateImage                           = vk.CreateImage,
         DestroyImage                          = vk.DestroyImage,
         CmdCopyBuffer                         = vk.CmdCopyBuffer,
-        GetBufferMemoryRequirements2KHR       = vk.GetBufferMemoryRequirements2KHR,
-        GetImageMemoryRequirements2KHR        = vk.GetImageMemoryRequirements2KHR,
-        BindBufferMemory2KHR                  = vk.BindBufferMemory2KHR,
-        BindImageMemory2KHR                   = vk.BindImageMemory2KHR,
-        GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR,
-        GetDeviceBufferMemoryRequirements     = vk.GetDeviceBufferMemoryRequirementsKHR,
-        GetDeviceImageMemoryRequirements      = vk.GetDeviceImageMemoryRequirementsKHR,
+        GetBufferMemoryRequirements2KHR       = vk.GetBufferMemoryRequirements2,
+        GetImageMemoryRequirements2KHR        = vk.GetImageMemoryRequirements2,
+        BindBufferMemory2KHR                  = vk.BindBufferMemory2,
+        BindImageMemory2KHR                   = vk.BindImageMemory2,
+        GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2,
+        GetDeviceBufferMemoryRequirements     = vk.GetDeviceBufferMemoryRequirements,
+        GetDeviceImageMemoryRequirements      = vk.GetDeviceImageMemoryRequirements,
         GetMemoryWin32HandleKHR               = vk.GetMemoryWin32HandleKHR,
-        GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2KHR,
+        GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2,
     }
 
-    // Promoted-to-core fallbacks when the KHR alias isn't exported.
+    // Fall back to the extension aliases when the core entry point is not
+    // available, e.g. Vulkan 1.0 with the promoted extension enabled.
     if functions.GetBufferMemoryRequirements2KHR == nil {
-        functions.GetBufferMemoryRequirements2KHR = vk.GetBufferMemoryRequirements2
+        functions.GetBufferMemoryRequirements2KHR = vk.GetBufferMemoryRequirements2KHR
     }
     if functions.GetImageMemoryRequirements2KHR == nil {
-        functions.GetImageMemoryRequirements2KHR = vk.GetImageMemoryRequirements2
+        functions.GetImageMemoryRequirements2KHR = vk.GetImageMemoryRequirements2KHR
     }
     if functions.BindBufferMemory2KHR == nil {
-        functions.BindBufferMemory2KHR = vk.BindBufferMemory2
+        functions.BindBufferMemory2KHR = vk.BindBufferMemory2KHR
     }
     if functions.BindImageMemory2KHR == nil {
-        functions.BindImageMemory2KHR = vk.BindImageMemory2
+        functions.BindImageMemory2KHR = vk.BindImageMemory2KHR
     }
     if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
-        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2
+        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
     }
     if functions.GetPhysicalDeviceProperties2KHR == nil {
-        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2
+        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
     }
     if functions.GetDeviceBufferMemoryRequirements == nil {
-        functions.GetDeviceBufferMemoryRequirements = vk.GetDeviceBufferMemoryRequirements
+        functions.GetDeviceBufferMemoryRequirements = vk.GetDeviceBufferMemoryRequirementsKHR
     }
     if functions.GetDeviceImageMemoryRequirements == nil {
-        functions.GetDeviceImageMemoryRequirements = vk.GetDeviceImageMemoryRequirements
+        functions.GetDeviceImageMemoryRequirements = vk.GetDeviceImageMemoryRequirementsKHR
     }
 
     return
@@ -2519,39 +2526,40 @@ create_device_vulkan_functions :: proc(fp: vk.Device_VTable) -> (functions: Vulk
         CreateImage                           = fp.CreateImage,
         DestroyImage                          = fp.DestroyImage,
         CmdCopyBuffer                         = fp.CmdCopyBuffer,
-        GetBufferMemoryRequirements2KHR       = fp.GetBufferMemoryRequirements2KHR,
-        GetImageMemoryRequirements2KHR        = fp.GetImageMemoryRequirements2KHR,
-        BindBufferMemory2KHR                  = fp.BindBufferMemory2KHR,
-        BindImageMemory2KHR                   = fp.BindImageMemory2KHR,
-        GetDeviceBufferMemoryRequirements     = fp.GetDeviceBufferMemoryRequirementsKHR,
-        GetDeviceImageMemoryRequirements      = fp.GetDeviceImageMemoryRequirementsKHR,
+        GetBufferMemoryRequirements2KHR       = fp.GetBufferMemoryRequirements2,
+        GetImageMemoryRequirements2KHR        = fp.GetImageMemoryRequirements2,
+        BindBufferMemory2KHR                  = fp.BindBufferMemory2,
+        BindImageMemory2KHR                   = fp.BindImageMemory2,
+        GetDeviceBufferMemoryRequirements     = fp.GetDeviceBufferMemoryRequirements,
+        GetDeviceImageMemoryRequirements      = fp.GetDeviceImageMemoryRequirements,
         GetMemoryWin32HandleKHR               = fp.GetMemoryWin32HandleKHR,
     }
 
-    // Promoted-to-core fallbacks when the KHR alias isn't exported.
+    // Fall back to the extension aliases when the core entry point is not
+    // available, e.g. Vulkan 1.0 with the promoted extension enabled.
     if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
-        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2
+        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
     }
     if functions.GetPhysicalDeviceProperties2KHR == nil {
-        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2
+        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
     }
     if functions.GetBufferMemoryRequirements2KHR == nil {
-        functions.GetBufferMemoryRequirements2KHR = fp.GetBufferMemoryRequirements2
+        functions.GetBufferMemoryRequirements2KHR = fp.GetBufferMemoryRequirements2KHR
     }
     if functions.GetImageMemoryRequirements2KHR == nil {
-        functions.GetImageMemoryRequirements2KHR = fp.GetImageMemoryRequirements2
+        functions.GetImageMemoryRequirements2KHR = fp.GetImageMemoryRequirements2KHR
     }
     if functions.BindBufferMemory2KHR == nil {
-        functions.BindBufferMemory2KHR = fp.BindBufferMemory2
+        functions.BindBufferMemory2KHR = fp.BindBufferMemory2KHR
     }
     if functions.BindImageMemory2KHR == nil {
-        functions.BindImageMemory2KHR = fp.BindImageMemory2
+        functions.BindImageMemory2KHR = fp.BindImageMemory2KHR
     }
     if functions.GetDeviceBufferMemoryRequirements == nil {
-        functions.GetDeviceBufferMemoryRequirements = fp.GetDeviceBufferMemoryRequirements
+        functions.GetDeviceBufferMemoryRequirements = fp.GetDeviceBufferMemoryRequirementsKHR
     }
     if functions.GetDeviceImageMemoryRequirements == nil {
-        functions.GetDeviceImageMemoryRequirements = fp.GetDeviceImageMemoryRequirements
+        functions.GetDeviceImageMemoryRequirements = fp.GetDeviceImageMemoryRequirementsKHR
     }
 
     return
