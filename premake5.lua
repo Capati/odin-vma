@@ -18,7 +18,7 @@ if _PREMAKE_VERSION < "5.0" then
 end
 
 -- Constants and options
-VMA_VERSION = "v3.4.0"
+VMA_VERSION = "v3.5.0"
 VULKAN_HEADERS_VERSION = "v1.4.355"
 
 -- Utility functions
@@ -103,9 +103,10 @@ echo Building VMA static library...
 
 :: Compile the VMA library
 cl /c /EHsc /std:c++17 ^
-    /MD ^
+    /MT ^
     /O2 ^
     /DNDEBUG ^
+    /DVK_USE_PLATFORM_WIN32_KHR ^
     /I "]] .. include_vma .. [[" ^
     /I "]] .. include_vulkan .. [[" ^
     /Fo:vk_mem_alloc.obj ^
@@ -178,7 +179,7 @@ project "vma"
     kind "StaticLib"
     language "C++"
     cppdialect "C++17"
-    staticruntime "Off"
+    staticruntime "On"
     exceptionhandling "On"
     rtti "Off"
 
@@ -195,9 +196,10 @@ project "vma"
     }
 
     filter "system:windows"
-        buildoptions { "/MD", "/O2" }
+        defines { "VK_USE_PLATFORM_WIN32_KHR" }
+        buildoptions { "/MT", "/O2" }
     filter { "system:windows", "configurations:Debug" }
-        buildoptions { "/MDd" }
+        buildoptions { "/MTd" }
 
     filter { "system:linux or system:macosx or system:bsd" }
         buildoptions {

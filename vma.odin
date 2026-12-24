@@ -1,13 +1,12 @@
 package vma
 
 when ODIN_OS == .Windows {
+	// Built with /MT (static CRT) to match Odin's default libcmt.
 	when ODIN_ARCH == .amd64 {
 		@export
-		@(extra_linker_flags="/NODEFAULTLIB:libcmt /NODEFAULTLIB:libucrt")
 		foreign import vmalib "vma_windows_x86_64.lib"
 	} else when ODIN_ARCH == .arm64 {
 		@export
-		@(extra_linker_flags="/NODEFAULTLIB:libcmt /NODEFAULTLIB:libucrt")
 		foreign import vmalib "vma_windows_ARM64.lib"
 	} else {
 		#panic("Unsupported architecture for VMA library on Windows")
@@ -41,7 +40,7 @@ when ODIN_OS == .Windows {
 import vk "vendor:vulkan"
 
 // VMA Version - vk.MAKE_VERSION()
-VMA_VERSION: u32 : (3 << 22) | (4 << 12) | (0)
+VMA_VERSION: u32 : (3 << 22) | (5 << 12) | (0)
 
 // Flags for created `Allocator`.
 AllocatorCreateFlags :: bit_set[AllocatorCreateFlag; vk.Flags]
@@ -76,8 +75,8 @@ AllocatorCreateFlag :: enum i32 {
 	// When this flag is set, you can experience following warnings reported by
 	// Vulkan validation layer. You can ignore them.
 	//
-	// > `vk.bindBufferMemory()`: Binding memory to buffer `0x2d` but
-	// `vk.etBufferMemoryRequirements()` has not been called on that buffer.
+	// > `vk.BindBufferMemory()`: Binding memory to buffer `0x2d` but
+	// `vk.GetBufferMemoryRequirements()` has not been called on that buffer.
 	KHR_DEDICATED_ALLOCATION,
 
 	// Enables usage of `VK_KHR_bind_memory2` extension.
@@ -90,10 +89,10 @@ AllocatorCreateFlag :: enum i32 {
 	// supported, you enabled it while creating Vulkan device passed as
 	// vma.AllocatorCreateInfo.device, and you want it to be used internally by this library.
 	//
-	// The extension provides functions `vk.indBufferMemory2KHR` and
-	// `vk.indImageMemory2KHR`, which allow to pass a chain of `pNext`
+	// The extension provides functions `vk.BindBufferMemory2KHR` and
+	// `vk.BindImageMemory2KHR`, which allow to pass a chain of `pNext`
 	// structures while binding. This flag is required if you use `pNext`
-	// parameter in `vma.bindBufferMemory2()` or `vma.bindImageMemory2()`.
+	// parameter in `vma.BindBufferMemory2()` or `vma.BindImageMemory2()`.
 	KHR_BIND_MEMORY2,
 
 	// Enables usage of `VK_EXT_memory_budget` extension.
@@ -133,7 +132,7 @@ AllocatorCreateFlag :: enum i32 {
 	AMD_DEVICE_COHERENT_MEMORY,
 
 	// Enables usage of "buffer device address" feature, which allows you to use
-	// function `vk.getBufferDeviceAddress*` to get raw GPU pointer to a buffer
+	// function `vk.GetBufferDeviceAddress*` to get raw GPU pointer to a buffer
 	// and pass it for usage inside a shader.
 	//
 	// You may set this flag only if you:
@@ -165,7 +164,7 @@ AllocatorCreateFlag :: enum i32 {
 	// priority of the allocation relative to other memory allocations. Larger
 	// values are higher priority. The granularity of the priorities is
 	// implementation-dependent. It is automatically passed to every call to
-	// `vk.allocateMemory` done by the library using structure
+	// `vk.AllocateMemory` done by the library using structure
 	// `vk.MemoryPriorityAllocateInfoEXT`. The value to be used for default
 	// priority is 0.5. For more details, see the documentation of the
 	// `VK_EXT_memory_priority` extension.
@@ -191,6 +190,21 @@ AllocatorCreateFlag :: enum i32 {
 	// extension, while creating Vulkan device passed as
 	// `vma.AllocatorCreateInfo.device`.
 	KHR_EXTERNAL_MEMORY_WIN32,
+
+	// Enables usage of `VK_KHR_extended_flags` extension in the library.
+	//
+	// You should set this flag only if you found available and enabled this
+	// device extension, along with
+	// `vk.PhysicalDeviceExtendedFlagsFeaturesKHR.extendedFlags == true`, while
+	// creating Vulkan device passed as `vma.AllocatorCreateInfo.device`.
+	//
+	// When this flag is set, the library uses extended buffer and image flags
+	// provided via `vk.BufferUsageFlags2CreateInfoKHR`,
+	// `vk.ImageCreateFlags2CreateInfoKHR`, and
+	// `vk.ImageUsageFlags2CreateInfoKHR`. For
+	// `vk.BufferUsageFlags2CreateInfoKHR`, this flag can be used as an
+	// alternative to `vma.AllocatorCreateFlags.KHR_MAINTENANCE5`.
+	KHR_EXTENDED_FLAGS,
 }
 
 // Intended usage of the allocated memory.
@@ -276,7 +290,7 @@ MemoryUsage :: enum i32 {
 
 // Flags to be passed as AllocationCreateInfo::flags.
 AllocationCreateFlags :: bit_set[AllocationCreateFlag; vk.Flags]
-AllocationCreateFlag :: enum {
+AllocationCreateFlag :: enum i32 {
 	// Set this flag if the allocation should have its own memory block.
 	//
 	// Use it for special, big resources, like fullscreen images used as attachments.
@@ -489,7 +503,7 @@ DEFRAGMENTATION_FLAGS_ALGORITHM_MASK :: DefragmentationFlags{
 	.ALGORITHM_EXTENSIVE}
 
 // Operation performed on single defragmentation move. See structure #DefragmentationMove.
-DefragmentationMoveOperation :: enum {
+DefragmentationMoveOperation :: enum i32 {
 	// Buffer/image has been recreated at `dstTmpAllocation`, data has been
 	// copied, old buffer/image has been destroyed. `srcAllocation` should be
 	// changed to point to the new place. This is the default value set by
@@ -566,7 +580,7 @@ Allocator :: distinct vk.Handle
 
 // Represents custom memory pool
 //
-// Fill structure `vma.PoolCreateInfo` and call function `.CreatePool()` to
+// Fill structure `vma.PoolCreateInfo` and call function `vma.CreatePool()` to
 // create it. Call function `vma.DestroyPool()` to destroy it.
 Pool :: distinct vk.Handle
 
@@ -781,7 +795,7 @@ AllocatorCreateInfo :: struct {
 	// Any of the elements may be equal to 0, which means not to use
 	// `vk.ExportMemoryAllocateInfoKHR` on this memory type. This is also the
 	// default in case of `pTypeExternalMemoryHandleTypes` = nil.
-	pTypeExternalMemoryHandleTypes: ^vk.ExternalMemoryHandleTypeFlagsKHR,
+	pTypeExternalMemoryHandleTypes: [^]vk.ExternalMemoryHandleTypeFlagsKHR,
 }
 
 // Information about existing `Allocator` object.
@@ -1187,7 +1201,7 @@ DefragmentationPassMoveInfo :: struct {
 	// For each element, you should:
 	//
 	// 1. Create a new buffer/image in the place pointed by
-	//    `DefragmentationMove.dstMemory` + `DefragmentationMove.dstOffset`.
+	//    `dstTmpAllocation`.
 	// 2. Copy data from the `DefragmentationMove.srcAllocation` e.g. using
 	//    `vk.CmdCopyBuffer`, `vk.CmdCopyImage`.
 	// 3. Make sure these commands finished executing on the GPU.
@@ -1206,7 +1220,7 @@ DefragmentationPassMoveInfo :: struct {
 	// 2. Set `DefragmentationMove.operation` to `.DESTROY`.
 	//
 	// Then, after `vma.EndDefragmentationPass()` the allocation will be freed.
-	pMoves:    ^DefragmentationMove,
+	pMoves:    [^]DefragmentationMove,
 }
 
 // Statistics returned for defragmentation process in function `vma.EndDefragmentation()`.
@@ -1353,7 +1367,7 @@ foreign vmalib {
 	// immediately become outdated.
 	GetHeapBudgets :: proc(
 		allocator: Allocator,
-		pBudgets: ^Budget) ---
+		pBudgets: [^]Budget) ---
 
 	// Helps to find `memoryTypeIndex`, given `memoryTypeBits` and `AllocationCreateInfo`.
 	//
@@ -1496,7 +1510,7 @@ foreign vmalib {
 	//   `vma.AllocateMemoryForImage()`, `vma.CreateBuffer()`, `vma.CreateImage()`
 	//   instead whenever possible.
 	// - You can also create a buffer or an image later in an existing allocation using
-	//   `vmaCreateAliasingBuffer2()`, `vmaCreateAliasingImage2()`.
+	//   `vma.CreateAliasingBuffer2()`, `vma.CreateAliasingImage2()`.
 	// - You can also create a buffer or an image on your own and bind it to an
 	//   existing allocation using `vma.BindBufferMemory2()`, `vma.BindImageMemory2()`.
 	//
@@ -2059,7 +2073,7 @@ foreign vmalib {
 	// `vk.MapMemory()` won't happen from multiple threads simultaneously (which is
 	// illegal in Vulkan).
 	//
-	// It is recommended to use function `vmaC.reateImage()` instead of this one.
+	// It is recommended to use function `vma.CreateImage()` instead of this one.
 	BindImageMemory :: proc(
 		allocator: Allocator,
 		allocation: Allocation,
@@ -2437,132 +2451,132 @@ foreign vmalib {
 // `vendor:vulkan` resolves them to non-nil loader trampolines even when it
 // isn't, so they must not be preferred over the core entry points.
 create_vulkan_functions :: proc() -> (functions: VulkanFunctions) {
-    functions = {
-        GetInstanceProcAddr                   = vk.GetInstanceProcAddr,
-        GetDeviceProcAddr                     = vk.GetDeviceProcAddr,
-        GetPhysicalDeviceProperties           = vk.GetPhysicalDeviceProperties,
-        GetPhysicalDeviceMemoryProperties     = vk.GetPhysicalDeviceMemoryProperties,
-        AllocateMemory                        = vk.AllocateMemory,
-        FreeMemory                            = vk.FreeMemory,
-        MapMemory                             = vk.MapMemory,
-        UnmapMemory                           = vk.UnmapMemory,
-        FlushMappedMemoryRanges               = vk.FlushMappedMemoryRanges,
-        InvalidateMappedMemoryRanges          = vk.InvalidateMappedMemoryRanges,
-        BindBufferMemory                      = vk.BindBufferMemory,
-        BindImageMemory                       = vk.BindImageMemory,
-        GetBufferMemoryRequirements           = vk.GetBufferMemoryRequirements,
-        GetImageMemoryRequirements            = vk.GetImageMemoryRequirements,
-        CreateBuffer                          = vk.CreateBuffer,
-        DestroyBuffer                         = vk.DestroyBuffer,
-        CreateImage                           = vk.CreateImage,
-        DestroyImage                          = vk.DestroyImage,
-        CmdCopyBuffer                         = vk.CmdCopyBuffer,
-        GetBufferMemoryRequirements2KHR       = vk.GetBufferMemoryRequirements2,
-        GetImageMemoryRequirements2KHR        = vk.GetImageMemoryRequirements2,
-        BindBufferMemory2KHR                  = vk.BindBufferMemory2,
-        BindImageMemory2KHR                   = vk.BindImageMemory2,
-        GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2,
-        GetDeviceBufferMemoryRequirements     = vk.GetDeviceBufferMemoryRequirements,
-        GetDeviceImageMemoryRequirements      = vk.GetDeviceImageMemoryRequirements,
-        GetMemoryWin32HandleKHR               = vk.GetMemoryWin32HandleKHR,
-        GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2,
-    }
+	functions = {
+		GetInstanceProcAddr                   = vk.GetInstanceProcAddr,
+		GetDeviceProcAddr                     = vk.GetDeviceProcAddr,
+		GetPhysicalDeviceProperties           = vk.GetPhysicalDeviceProperties,
+		GetPhysicalDeviceMemoryProperties     = vk.GetPhysicalDeviceMemoryProperties,
+		AllocateMemory                        = vk.AllocateMemory,
+		FreeMemory                            = vk.FreeMemory,
+		MapMemory                             = vk.MapMemory,
+		UnmapMemory                           = vk.UnmapMemory,
+		FlushMappedMemoryRanges               = vk.FlushMappedMemoryRanges,
+		InvalidateMappedMemoryRanges          = vk.InvalidateMappedMemoryRanges,
+		BindBufferMemory                      = vk.BindBufferMemory,
+		BindImageMemory                       = vk.BindImageMemory,
+		GetBufferMemoryRequirements           = vk.GetBufferMemoryRequirements,
+		GetImageMemoryRequirements            = vk.GetImageMemoryRequirements,
+		CreateBuffer                          = vk.CreateBuffer,
+		DestroyBuffer                         = vk.DestroyBuffer,
+		CreateImage                           = vk.CreateImage,
+		DestroyImage                          = vk.DestroyImage,
+		CmdCopyBuffer                         = vk.CmdCopyBuffer,
+		GetBufferMemoryRequirements2KHR       = vk.GetBufferMemoryRequirements2,
+		GetImageMemoryRequirements2KHR        = vk.GetImageMemoryRequirements2,
+		BindBufferMemory2KHR                  = vk.BindBufferMemory2,
+		BindImageMemory2KHR                   = vk.BindImageMemory2,
+		GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2,
+		GetDeviceBufferMemoryRequirements     = vk.GetDeviceBufferMemoryRequirements,
+		GetDeviceImageMemoryRequirements      = vk.GetDeviceImageMemoryRequirements,
+		GetMemoryWin32HandleKHR               = vk.GetMemoryWin32HandleKHR,
+		GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2,
+	}
 
-    // Fall back to the extension aliases when the core entry point is not
-    // available, e.g. Vulkan 1.0 with the promoted extension enabled.
-    if functions.GetBufferMemoryRequirements2KHR == nil {
-        functions.GetBufferMemoryRequirements2KHR = vk.GetBufferMemoryRequirements2KHR
-    }
-    if functions.GetImageMemoryRequirements2KHR == nil {
-        functions.GetImageMemoryRequirements2KHR = vk.GetImageMemoryRequirements2KHR
-    }
-    if functions.BindBufferMemory2KHR == nil {
-        functions.BindBufferMemory2KHR = vk.BindBufferMemory2KHR
-    }
-    if functions.BindImageMemory2KHR == nil {
-        functions.BindImageMemory2KHR = vk.BindImageMemory2KHR
-    }
-    if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
-        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
-    }
-    if functions.GetPhysicalDeviceProperties2KHR == nil {
-        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
-    }
-    if functions.GetDeviceBufferMemoryRequirements == nil {
-        functions.GetDeviceBufferMemoryRequirements = vk.GetDeviceBufferMemoryRequirementsKHR
-    }
-    if functions.GetDeviceImageMemoryRequirements == nil {
-        functions.GetDeviceImageMemoryRequirements = vk.GetDeviceImageMemoryRequirementsKHR
-    }
+	// Fall back to the extension aliases when the core entry point is not
+	// available, e.g. Vulkan 1.0 with the promoted extension enabled.
+	if functions.GetBufferMemoryRequirements2KHR == nil {
+		functions.GetBufferMemoryRequirements2KHR = vk.GetBufferMemoryRequirements2KHR
+	}
+	if functions.GetImageMemoryRequirements2KHR == nil {
+		functions.GetImageMemoryRequirements2KHR = vk.GetImageMemoryRequirements2KHR
+	}
+	if functions.BindBufferMemory2KHR == nil {
+		functions.BindBufferMemory2KHR = vk.BindBufferMemory2KHR
+	}
+	if functions.BindImageMemory2KHR == nil {
+		functions.BindImageMemory2KHR = vk.BindImageMemory2KHR
+	}
+	if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
+		functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
+	}
+	if functions.GetPhysicalDeviceProperties2KHR == nil {
+		functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
+	}
+	if functions.GetDeviceBufferMemoryRequirements == nil {
+		functions.GetDeviceBufferMemoryRequirements = vk.GetDeviceBufferMemoryRequirementsKHR
+	}
+	if functions.GetDeviceImageMemoryRequirements == nil {
+		functions.GetDeviceImageMemoryRequirements = vk.GetDeviceImageMemoryRequirementsKHR
+	}
 
-    return
+	return
 }
 
 CreateVulkanFunctions :: create_vulkan_functions
 
 // Bind Vulkan procedures to VMA.
 create_device_vulkan_functions :: proc(fp: vk.Device_VTable) -> (functions: VulkanFunctions) {
-    functions = {
-        // Global
-        GetInstanceProcAddr                   = vk.GetInstanceProcAddr,
-        GetDeviceProcAddr                     = vk.GetDeviceProcAddr,
-        GetPhysicalDeviceProperties           = vk.GetPhysicalDeviceProperties,
-        GetPhysicalDeviceMemoryProperties     = vk.GetPhysicalDeviceMemoryProperties,
-        GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR,
-        GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2KHR,
+	functions = {
+		// Global
+		GetInstanceProcAddr                   = vk.GetInstanceProcAddr,
+		GetDeviceProcAddr                     = vk.GetDeviceProcAddr,
+		GetPhysicalDeviceProperties           = vk.GetPhysicalDeviceProperties,
+		GetPhysicalDeviceMemoryProperties     = vk.GetPhysicalDeviceMemoryProperties,
+		GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR,
+		GetPhysicalDeviceProperties2KHR       = vk.GetPhysicalDeviceProperties2KHR,
 
-        AllocateMemory                        = fp.AllocateMemory,
-        FreeMemory                            = fp.FreeMemory,
-        MapMemory                             = fp.MapMemory,
-        UnmapMemory                           = fp.UnmapMemory,
-        FlushMappedMemoryRanges               = fp.FlushMappedMemoryRanges,
-        InvalidateMappedMemoryRanges          = fp.InvalidateMappedMemoryRanges,
-        BindBufferMemory                      = fp.BindBufferMemory,
-        BindImageMemory                       = fp.BindImageMemory,
-        GetBufferMemoryRequirements           = fp.GetBufferMemoryRequirements,
-        GetImageMemoryRequirements            = fp.GetImageMemoryRequirements,
-        CreateBuffer                          = fp.CreateBuffer,
-        DestroyBuffer                         = fp.DestroyBuffer,
-        CreateImage                           = fp.CreateImage,
-        DestroyImage                          = fp.DestroyImage,
-        CmdCopyBuffer                         = fp.CmdCopyBuffer,
-        GetBufferMemoryRequirements2KHR       = fp.GetBufferMemoryRequirements2,
-        GetImageMemoryRequirements2KHR        = fp.GetImageMemoryRequirements2,
-        BindBufferMemory2KHR                  = fp.BindBufferMemory2,
-        BindImageMemory2KHR                   = fp.BindImageMemory2,
-        GetDeviceBufferMemoryRequirements     = fp.GetDeviceBufferMemoryRequirements,
-        GetDeviceImageMemoryRequirements      = fp.GetDeviceImageMemoryRequirements,
-        GetMemoryWin32HandleKHR               = fp.GetMemoryWin32HandleKHR,
-    }
+		AllocateMemory                        = fp.AllocateMemory,
+		FreeMemory                            = fp.FreeMemory,
+		MapMemory                             = fp.MapMemory,
+		UnmapMemory                           = fp.UnmapMemory,
+		FlushMappedMemoryRanges               = fp.FlushMappedMemoryRanges,
+		InvalidateMappedMemoryRanges          = fp.InvalidateMappedMemoryRanges,
+		BindBufferMemory                      = fp.BindBufferMemory,
+		BindImageMemory                       = fp.BindImageMemory,
+		GetBufferMemoryRequirements           = fp.GetBufferMemoryRequirements,
+		GetImageMemoryRequirements            = fp.GetImageMemoryRequirements,
+		CreateBuffer                          = fp.CreateBuffer,
+		DestroyBuffer                         = fp.DestroyBuffer,
+		CreateImage                           = fp.CreateImage,
+		DestroyImage                          = fp.DestroyImage,
+		CmdCopyBuffer                         = fp.CmdCopyBuffer,
+		GetBufferMemoryRequirements2KHR       = fp.GetBufferMemoryRequirements2,
+		GetImageMemoryRequirements2KHR        = fp.GetImageMemoryRequirements2,
+		BindBufferMemory2KHR                  = fp.BindBufferMemory2,
+		BindImageMemory2KHR                   = fp.BindImageMemory2,
+		GetDeviceBufferMemoryRequirements     = fp.GetDeviceBufferMemoryRequirements,
+		GetDeviceImageMemoryRequirements      = fp.GetDeviceImageMemoryRequirements,
+		GetMemoryWin32HandleKHR               = fp.GetMemoryWin32HandleKHR,
+	}
 
-    // Fall back to the extension aliases when the core entry point is not
-    // available, e.g. Vulkan 1.0 with the promoted extension enabled.
-    if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
-        functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
-    }
-    if functions.GetPhysicalDeviceProperties2KHR == nil {
-        functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
-    }
-    if functions.GetBufferMemoryRequirements2KHR == nil {
-        functions.GetBufferMemoryRequirements2KHR = fp.GetBufferMemoryRequirements2KHR
-    }
-    if functions.GetImageMemoryRequirements2KHR == nil {
-        functions.GetImageMemoryRequirements2KHR = fp.GetImageMemoryRequirements2KHR
-    }
-    if functions.BindBufferMemory2KHR == nil {
-        functions.BindBufferMemory2KHR = fp.BindBufferMemory2KHR
-    }
-    if functions.BindImageMemory2KHR == nil {
-        functions.BindImageMemory2KHR = fp.BindImageMemory2KHR
-    }
-    if functions.GetDeviceBufferMemoryRequirements == nil {
-        functions.GetDeviceBufferMemoryRequirements = fp.GetDeviceBufferMemoryRequirementsKHR
-    }
-    if functions.GetDeviceImageMemoryRequirements == nil {
-        functions.GetDeviceImageMemoryRequirements = fp.GetDeviceImageMemoryRequirementsKHR
-    }
+	// Fall back to the extension aliases when the core entry point is not
+	// available, e.g. Vulkan 1.0 with the promoted extension enabled.
+	if functions.GetPhysicalDeviceMemoryProperties2KHR == nil {
+		functions.GetPhysicalDeviceMemoryProperties2KHR = vk.GetPhysicalDeviceMemoryProperties2KHR
+	}
+	if functions.GetPhysicalDeviceProperties2KHR == nil {
+		functions.GetPhysicalDeviceProperties2KHR = vk.GetPhysicalDeviceProperties2KHR
+	}
+	if functions.GetBufferMemoryRequirements2KHR == nil {
+		functions.GetBufferMemoryRequirements2KHR = fp.GetBufferMemoryRequirements2KHR
+	}
+	if functions.GetImageMemoryRequirements2KHR == nil {
+		functions.GetImageMemoryRequirements2KHR = fp.GetImageMemoryRequirements2KHR
+	}
+	if functions.BindBufferMemory2KHR == nil {
+		functions.BindBufferMemory2KHR = fp.BindBufferMemory2KHR
+	}
+	if functions.BindImageMemory2KHR == nil {
+		functions.BindImageMemory2KHR = fp.BindImageMemory2KHR
+	}
+	if functions.GetDeviceBufferMemoryRequirements == nil {
+		functions.GetDeviceBufferMemoryRequirements = fp.GetDeviceBufferMemoryRequirementsKHR
+	}
+	if functions.GetDeviceImageMemoryRequirements == nil {
+		functions.GetDeviceImageMemoryRequirements = fp.GetDeviceImageMemoryRequirementsKHR
+	}
 
-    return
+	return
 }
 
 CreateDeviceVulkanFunctions :: create_device_vulkan_functions
